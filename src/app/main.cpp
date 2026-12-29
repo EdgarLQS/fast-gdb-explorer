@@ -1,7 +1,7 @@
 #include "environment.hpp"
 #include "page.hpp"
-#include <webview/webview.h>
 #include <iostream>
+#include <webview/webview.h>
 #ifdef ENABLE_RUNNER
 #include "bridge.hpp"
 #endif
@@ -16,9 +16,8 @@ int main() {
         window.set_title("fast-gdb Explorer");
         window.set_size(1160, 760, WEBVIEW_HINT_NONE);
         window.set_size(780, 540, WEBVIEW_HINT_MIN);
-        window.bind("explorerEnvironment", [](const std::string &) {
-            return explorer::environment_json();
-        });
+        window.bind("explorerEnvironment",
+                    [](const std::string &) { return explorer::environment_json(); });
 #ifdef ENABLE_RUNNER
         explorer::Bridge bridge;
         bridge.bind(window);

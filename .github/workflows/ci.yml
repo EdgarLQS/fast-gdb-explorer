@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-latest, preset: macos}
+          - {os: macos-15, preset: macos}
           - {os: windows-2022, preset: windows}
     runs-on: ${{ matrix.os }}
     steps:

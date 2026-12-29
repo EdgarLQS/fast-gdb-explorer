@@ -9,11 +9,11 @@ jobs:
       matrix:
         include:
           - os: windows-2022
-            preset: windows
+            preset: windows-sdk
             asset: fast-gdb-1.0.1-windows-x64-unified.zip
             sha: 06001ebebc11ef83ac77b6d866493cf4cca7e331c8b1281136592db998f7fa40
-          - os: macos-latest
-            preset: macos
+          - os: macos-15
+            preset: macos-sdk
             asset: fast-gdb-1.0.1-macos-unified.tar.gz
             sha: 1ed279451886c1cac78ffae58b42286c6f3366f68f02379941a28fab6b69912d
     runs-on: ${{ matrix.os }}

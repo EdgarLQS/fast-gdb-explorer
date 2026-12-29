@@ -154,8 +154,8 @@ el("open").onclick = el("choose").onclick = () => work("打开数据库…", asy
   el("system").replaceChildren(table(["表名","行数","状态","说明"],db.system));
   const types = {gdbtable:"记录与字段",gdbtablx:"记录偏移",gdbindexes:"索引定义",atx:"属性索引",spx:"空间索引"};
   const files = db.files.sort((a,b) => a.name.localeCompare(b.name)).map(f =>
-    [f.name, types[f.name.split(".").pop()], f.bytes.toLocaleString()]);
-  el("physical").replaceChildren(table(["文件","用途","字节"],files));
+    [f.table || "—", f.name, types[f.name.split(".").pop()], f.bytes.toLocaleString()]);
+  el("physical").replaceChildren(table(["逻辑表","文件","用途","字节"],files));
   enable("files",true);
   log(el("intro").textContent);
 });
@@ -196,6 +196,8 @@ function showResult(r) {
   }
   out.append(node("p",!r.consistent?"结果不一致，已禁用加速比":!r.gdal?"单引擎测试，未启用 GDAL":
     "结果一致 · GDAL / fast-gdb 耗时比 "+(r.speedup?.toFixed(3) ?? "—")));
+  if (r.difference) out.append(node("p","排序后首次差异 · 基准 FID "+r.difference.referenceFid+
+    " / "+r.difference.engine+" FID "+r.difference.observedFid));
   out.append(saveButton(r));
 }
 el("query").onsubmit = event => {
@@ -231,7 +233,7 @@ function saveButton(r) {
 }
 function signature(r) {
   const q=r.request,e=r.environment;
-  return JSON.stringify([q.path,q.layer,q.field,q.where,q.bbox,q.autoOrder,q.repeats,e.arch,e.platform,e.build,r.count]);
+  return JSON.stringify([q.path,q.layer,q.field,q.where,q.bbox,q.autoOrder,q.repeats,e.arch,e.platform,e.build,r.count,r.resultKey,!!r.gdal,r.gdalVersion]);
 }
 function historyList() {
   el("reports").replaceChildren();
@@ -244,7 +246,7 @@ function historyList() {
     select.onclick=()=>{base=r;el("compare").textContent="已选择基准 "+r.time;historyList();};
     compare.disabled=!base || base===r;
     compare.onclick=()=>{
-      el("compare").textContent=!r.consistent || signature(base)!==signature(r) || !base.fast.median ?
+      el("compare").textContent=!r.consistent || signature(base)!==signature(r) || !base.fast.median || !r.resultKey ?
         "查询、环境或结果不可比" : "相对基准 fast-gdb "+base.sdk+" → "+r.sdk+"，中位耗时变化 "+
         ((r.fast.median/base.fast.median-1)*100).toFixed(2)+"%";
     };
