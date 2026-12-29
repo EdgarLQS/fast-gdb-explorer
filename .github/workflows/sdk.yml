@@ -1,0 +1,52 @@
+name: SDK integration
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            preset: windows
+            asset: fast-gdb-1.0.1-windows-x64-unified.zip
+            sha: 06001ebebc11ef83ac77b6d866493cf4cca7e331c8b1281136592db998f7fa40
+          - os: macos-latest
+            preset: macos
+            asset: fast-gdb-1.0.1-macos-unified.tar.gz
+            sha: 1ed279451886c1cac78ffae58b42286c6f3366f68f02379941a28fab6b69912d
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: EdgarLQS/fast-gdb
+          ref: 0bd0b22bddb3a4cb290c1ccfba7acb28f39b393f
+          path: fixture
+          sparse-checkout: test_data/gdb/acceptance_metadata.gdb
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: explorer
+          create-args: libgdal-core=3.13.*
+          init-shell: bash
+      - shell: bash -el {0}
+        run: |
+          set -eu
+          curl -fsSL https://github.com/EdgarLQS/fast-gdb/releases/download/v1.0.1/${{ matrix.asset }} -o package
+          python -c "import hashlib; assert hashlib.sha256(open('package','rb').read()).hexdigest() == '${{ matrix.sha }}'"
+          mkdir sdk
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            unzip -q package -d sdk
+            export PATH="$(pwd)/$(echo sdk/*)/bin:$PATH"
+            prefix="$(cygpath -m "$CONDA_PREFIX")/Library"
+          else
+            tar xzf package -C sdk
+            prefix="$CONDA_PREFIX"
+            export DYLD_LIBRARY_PATH="$prefix/lib"
+          fi
+          cmake --preset ${{ matrix.preset }} -DEXPLORER_WITH_FAST_GDB=ON -DEXPLORER_WITH_GDAL=ON \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/$(echo sdk/*);$prefix" \
+            -DEXPLORER_SAMPLE=fixture/test_data/gdb/acceptance_metadata.gdb
+          cmake --build --preset ${{ matrix.preset }} --parallel 3
+          ctest --preset ${{ matrix.preset }} --output-on-failure

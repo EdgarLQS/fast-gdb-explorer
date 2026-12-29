@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(fast_gdb_explorer VERSION 0.0.1 LANGUAGES CXX)
+project(fast_gdb_explorer VERSION 0.4.0 LANGUAGES C CXX)
 include(CTest)
 option(EXPLORER_BUILD_GUI "Build the desktop window" ON)
 option(EXPLORER_WITH_FAST_GDB "Link installed fast-gdb SDK" OFF)
@@ -11,14 +11,34 @@ target_include_directories(explorer_core PUBLIC src/core)
 target_compile_definitions(explorer_core PRIVATE
     EXPLORER_VERSION="${PROJECT_VERSION}"
     EXPLORER_BUILD="$<CONFIG>")
+if(MSVC)
+    add_compile_options(/utf-8 /bigobj)
+endif()
+include(FetchContent)
 if(EXPLORER_WITH_FAST_GDB)
+    FetchContent_Declare(json GIT_REPOSITORY https://github.com/nlohmann/json.git
+        GIT_TAG 55f93686c01528224f448c19128836e7df245f72)
+    set(REPROC++ ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(reproc GIT_REPOSITORY https://github.com/DaanDeMeyer/reproc.git
+        GIT_TAG 3179928ae7b085e41dfb846d987519fa7c12ffb3)
+    FetchContent_MakeAvailable(json reproc)
     find_package(fast_gdb 1.0.1 CONFIG REQUIRED)
-    target_link_libraries(explorer_core PRIVATE fast_gdb::unified)
+    add_executable(explorer-runner src/runner/main.cpp src/runner/catalog.cpp src/runner/benchmark.cpp)
+    target_compile_features(explorer-runner PRIVATE cxx_std_17)
+    target_compile_definitions(explorer-runner PRIVATE SDK_VERSION="${fast_gdb_VERSION}")
+    target_link_libraries(explorer-runner PRIVATE explorer_core fast_gdb::unified nlohmann_json::nlohmann_json)
+    add_library(explorer_process src/core/process.cpp)
+    target_include_directories(explorer_process PUBLIC src/core)
+    target_compile_features(explorer_process PUBLIC cxx_std_17)
+    target_link_libraries(explorer_process PRIVATE reproc++)
     target_compile_definitions(explorer_core PRIVATE WITH_FAST_GDB)
 endif()
 if(EXPLORER_WITH_GDAL)
     find_package(GDAL REQUIRED)
-    target_link_libraries(explorer_core PRIVATE GDAL::GDAL)
+    if(TARGET explorer-runner)
+        target_link_libraries(explorer-runner PRIVATE GDAL::GDAL)
+        target_compile_definitions(explorer-runner PRIVATE WITH_GDAL)
+    endif()
     target_compile_definitions(explorer_core PRIVATE WITH_GDAL)
 endif()
 
@@ -40,8 +60,19 @@ if(EXPLORER_BUILD_GUI)
     add_executable(fast-gdb-explorer WIN32 MACOSX_BUNDLE src/app/main.cpp)
     target_include_directories(fast-gdb-explorer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(fast-gdb-explorer PRIVATE explorer_core webview::core)
-    if(MSVC)
-        target_compile_options(fast-gdb-explorer PRIVATE /utf-8)
+    if(TARGET explorer-runner)
+        FetchContent_Declare(nfd GIT_REPOSITORY https://github.com/btzy/nativefiledialog-extended.git
+            GIT_TAG 86d5f2005fe1c00747348a12070fec493ea2407e)
+        FetchContent_MakeAvailable(nfd)
+        target_compile_definitions(fast-gdb-explorer PRIVATE ENABLE_RUNNER)
+        target_link_libraries(fast-gdb-explorer PRIVATE explorer_process nfd::nfd nlohmann_json::nlohmann_json)
+        add_dependencies(fast-gdb-explorer explorer-runner)
+        if(APPLE)
+            add_custom_target(bundle_runner ALL
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:explorer-runner>
+                    $<TARGET_FILE_DIR:fast-gdb-explorer>
+                DEPENDS fast-gdb-explorer explorer-runner)
+        endif()
     endif()
     set_target_properties(fast-gdb-explorer PROPERTIES
         MACOSX_BUNDLE_GUI_IDENTIFIER org.fast-gdb.explorer
@@ -58,4 +89,11 @@ if(BUILD_TESTING)
         -DPROGRAM=$<TARGET_FILE:check-environment>
         -DVERSION=${PROJECT_VERSION} -DFAST=${EXPLORER_WITH_FAST_GDB}
         -DGDAL_ENABLED=${EXPLORER_WITH_GDAL} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check.cmake)
+endif()
+set(EXPLORER_SAMPLE "" CACHE PATH "Path to v1.0.1 acceptance_metadata.gdb")
+if(BUILD_TESTING AND TARGET explorer-runner AND EXPLORER_SAMPLE)
+    add_executable(check-integration tests/integration.cpp)
+    target_link_libraries(check-integration PRIVATE explorer_process nlohmann_json::nlohmann_json)
+    add_test(NAME integration COMMAND check-integration $<TARGET_FILE:explorer-runner>
+        "${EXPLORER_SAMPLE}" "${EXPLORER_WITH_GDAL}")
 endif()

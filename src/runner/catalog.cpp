@@ -1,0 +1,68 @@
+#include "api.hpp"
+#include <cstdio>
+
+static void list(const fg::Group &group, Json &layers, int depth) {
+    if (depth > 32) throw std::runtime_error("数据集层级过深");
+    for (auto &l : unwrap(group.layers()))
+        layers.push_back({{"name", l.name}, {"path", l.path}});
+    for (auto &g : unwrap(group.groups()))
+        list(unwrap(group.open_group(g.name)), layers, depth+1);
+}
+
+Json catalog(const fg::Dataset &db, const fs::path &path) {
+    Json layers = Json::array(), files = Json::array(), tables = Json::array();
+    list(unwrap(db.root_group()), layers, 0);
+    for (auto &f : fs::directory_iterator(path)) {
+        if (f.is_symlink() || !f.is_regular_file()) continue;
+        const auto ext = f.path().extension().u8string();
+        if (ext==".gdbtable" || ext==".gdbtablx" || ext==".gdbindexes" || ext==".atx" || ext==".spx") {
+            files.push_back({{"name",f.path().filename().u8string()}, {"bytes",f.file_size()}});
+        }
+    }
+    auto meta = db.metadata();
+    if (meta) {
+        for (auto &t : meta.value().system_table_audit.value)
+            tables.push_back({t.table_name,t.row_count,t.status,t.diagnostic});
+    }
+    return {{"name",path.filename().u8string()}, {"layers",layers}, {"files",files},
+            {"system",tables}, {"sdk",SDK_VERSION}};
+}
+
+static Json cell(const fg::Field &field) {
+    if (field.state == fg::ValueState::Null) return nullptr;
+    if (!field.value) return {{"unset",true}};
+    return std::visit([](const auto &v)->Json {
+        using T = std::decay_t<decltype(v)>;
+        if constexpr (std::is_same_v<T,std::int64_t>) return std::to_string(v);
+        else if constexpr (std::is_same_v<T,std::vector<uint8_t>>) return {{"bytes",v.size()}};
+        else if constexpr (std::is_same_v<T,fg::DateTimeValue>) {
+            if (!v.utc_offset_minutes) return v.iso8601;
+            int m = *v.utc_offset_minutes;
+            char suffix[16];
+            std::snprintf(suffix,sizeof suffix,"%c%02d:%02d",m<0?'-':'+',std::abs(m)/60,std::abs(m)%60);
+            return v.iso8601+suffix;
+        } else if constexpr (std::is_same_v<T,fg::DateValue> || std::is_same_v<T,fg::TimeValue>)
+            return v.iso8601;
+        else return v;
+    }, *field.value);
+}
+
+Json preview(const fg::Layer &layer, fg::Query query) {
+    const auto &s = layer.schema();
+    static const char *types[]={"Int32","Int64","Real","String","Binary","Date","Time","DateTime"};
+    Json fields=Json::array(), rows=Json::array();
+    for (const auto &f : s.fields)
+        fields.push_back({f.name,types[static_cast<int>(f.type)],f.alias,f.nullable,f.domain_name.value_or("")});
+    query.limit = 100;
+    auto plan = unwrap(layer.explain(query));
+    auto cursor = unwrap(layer.open_cursor(query));
+    while (auto feature = unwrap(cursor.next())) {
+        Json row = Json::array({std::to_string(feature->fid)});
+        for (auto &f : feature->fields) row.push_back(cell(f));
+        rows.push_back(std::move(row));
+    }
+    const auto &r = cursor.query_report();
+    return {{"fields",fields},{"rows",rows},{"srs",s.srs_wkt},{"geometryType",s.geometry_type},
+            {"plan",plan.execution_path},{"actual",r.execution_path},{"bytes",r.materialized_bytes},
+            {"cacheHit",r.query_preparation_cache_hit},{"count",r.feature_count}};
+}

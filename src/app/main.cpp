@@ -2,6 +2,9 @@
 #include "page.hpp"
 #include <webview/webview.h>
 #include <iostream>
+#ifdef ENABLE_RUNNER
+#include "bridge.hpp"
+#endif
 
 #ifdef _WIN32
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
@@ -16,6 +19,10 @@ int main() {
         window.bind("explorerEnvironment", [](const std::string &) {
             return explorer::environment_json();
         });
+#ifdef ENABLE_RUNNER
+        explorer::Bridge bridge;
+        bridge.bind(window);
+#endif
         window.set_html(page);
         window.run();
     } catch (const std::exception &error) {
