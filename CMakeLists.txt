@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(fast_gdb_explorer VERSION 0.4.0 LANGUAGES C CXX)
+project(fast_gdb_explorer VERSION 0.5.0 LANGUAGES C CXX)
 include(CTest)
 option(EXPLORER_BUILD_GUI "Build the desktop window" ON)
 option(EXPLORER_WITH_FAST_GDB "Link installed fast-gdb SDK" OFF)

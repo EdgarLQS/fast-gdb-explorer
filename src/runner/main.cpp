@@ -32,7 +32,24 @@ Json execute(const Json &req) {
     throw std::runtime_error("Unknown action");
 }
 
-int main() {
+#ifdef WITH_GDAL
+#include <cpl_conv.h>
+#include <ogr_srs_api.h>
+#endif
+int main(int argc, char **argv) {
+#ifdef WITH_GDAL
+    auto share = fs::absolute(fs::u8path(argv[0])).parent_path();
+#ifdef __APPLE__
+    share = share.parent_path() / "Resources";
+#endif
+    share /= "share";
+    if (fs::exists(share / "proj/proj.db")) {
+        const auto proj = (share / "proj").u8string();
+        const char *paths[] = {proj.c_str(), nullptr};
+        OSRSetPROJSearchPaths(paths);
+        CPLSetConfigOption("GDAL_DATA", (share / "gdal").u8string().c_str());
+    }
+#endif
     Json response;
     try {
         std::string line;

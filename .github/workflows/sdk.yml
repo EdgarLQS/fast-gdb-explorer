@@ -12,7 +12,7 @@ jobs:
             preset: windows-sdk
             asset: fast-gdb-1.0.1-windows-x64-unified.zip
             sha: 06001ebebc11ef83ac77b6d866493cf4cca7e331c8b1281136592db998f7fa40
-          - os: macos-15
+          - os: macos-latest
             preset: macos-sdk
             asset: fast-gdb-1.0.1-macos-unified.tar.gz
             sha: 1ed279451886c1cac78ffae58b42286c6f3366f68f02379941a28fab6b69912d
@@ -49,3 +49,12 @@ jobs:
             -DEXPLORER_SAMPLE=fixture/test_data/gdb/acceptance_metadata.gdb
           cmake --build --preset ${{ matrix.preset }} --parallel 3
           ctest --preset ${{ matrix.preset }} --output-on-failure
+      - name: Package and test portable runner
+        shell: bash -el {0}
+        run: python scripts/pack.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fast-gdb-explorer-${{ matrix.preset }}
+          path: dist/*.zip
+          compression-level: 0
+          if-no-files-found: error
