@@ -18,8 +18,8 @@ jobs:
             sha: 1ed279451886c1cac78ffae58b42286c6f3366f68f02379941a28fab6b69912d
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           repository: EdgarLQS/fast-gdb
           ref: 0bd0b22bddb3a4cb290c1ccfba7acb28f39b393f
@@ -37,7 +37,7 @@ jobs:
           python -c "import hashlib; assert hashlib.sha256(open('package','rb').read()).hexdigest() == '${{ matrix.sha }}'"
           mkdir sdk
           if [[ "$RUNNER_OS" == Windows ]]; then
-            unzip -q package -d sdk
+            python -m zipfile -e package sdk
             export PATH="$(pwd)/$(echo sdk/*)/bin:$PATH"
             prefix="$(cygpath -m "$CONDA_PREFIX")/Library"
           else

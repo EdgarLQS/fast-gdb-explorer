@@ -12,13 +12,13 @@
   <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#087865"/><path d="M6 12 16 7 26 12 16 17Z" fill="white"/><path d="m6 16 10 5 10-5m-20 4 10 5 10-5" stroke="#96f8d5" stroke-width="2" fill="none"/></svg>
   <strong>fast-gdb <span>Explorer</span></strong>
   <small id="version"></small>
-  <button id="theme" class="right">切换主题</button>
+  <button id="open" class="right primary" disabled>打开 GDB</button><button id="theme">切换主题</button>
   <button id="about">关于</button>
 </header>
 <div class="workspace">
 <aside>
-  <div class="bar">数据库</div>
-  <div class="tree"><svg viewBox="0 0 24 24"><path d="M2 6h8l2 3h10v11H2Z"/></svg>未打开数据库</div>
+  <div class="bar" id="database">数据库</div>
+  <div class="tree" id="tree"><svg viewBox="0 0 24 24"><path d="M2 6h8l2 3h10v11H2Z"/></svg>未打开数据库</div>
   <div class="engines">
     <b>构建选项</b>
     <p>fast-gdb <span id="fastGdb"></span></p>
@@ -26,8 +26,14 @@
   </div>
 </aside>
 <main>
-  <nav><b>概览</b><button disabled>数据预览</button><button disabled>性能测试</button><button disabled>文件结构</button><button disabled>查询诊断</button></nav>
-  <section>
+  <nav>
+    <button data-tab="overview">概览</button><button data-tab="preview" disabled>数据预览</button>
+    <button data-tab="bench" disabled>性能测试</button><button data-tab="files" disabled>文件结构</button>
+    <button data-tab="diagnosis" disabled>查询诊断</button><button data-tab="history">历史对比</button>
+  </nav>
+  <div class="panels">
+  <div id="notice" hidden role="alert"></div>
+  <section id="overview" class="panel">
     <svg class="art" viewBox="0 0 208 116" aria-hidden="true">
       <defs><pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="4" cy="3" r="1" fill="currentColor" opacity=".35"/></pattern></defs>
       <rect width="208" height="116" fill="url(#dots)"/>
@@ -43,9 +49,38 @@
       </g>
     </svg>
     <h1>FileGDB 探查工作台</h1>
-    <p>当前版本可检查桌面运行环境，图层读取将在 E02 接入。</p>
-    <div class="actions"><button disabled>打开 .gdb 文件夹</button><button id="check">检查运行环境</button></div>
+    <p><span id="intro">检查运行环境后，选择本地数据库。</span></p>
+    <div class="actions"><button id="choose" disabled>打开 .gdb 文件夹</button><button id="check">检查运行环境</button></div>
   </section>
+  <div id="preview" class="panel" hidden>
+    <div class="tools"><b id="layerName"></b><span>最多 100 条 · 不读取几何</span></div>
+    <div id="rows"></div><h3>字段定义</h3><div id="schema"></div>
+    <details><summary>空间参考 · WKT</summary><pre id="srs"></pre></details>
+  </div>
+  <div id="bench" class="panel" hidden>
+    <div class="tools"><b id="benchName"></b><span>预热 1 轮 · 比较 FID 和所选字段</span></div>
+    <form id="query">
+      <label>对比字段<select id="field"></select></label>
+      <label>重复次数<input id="repeats" type="number" required min="1" max="30" value="3"></label>
+      <label>策略<select id="strategy"><option value="default">默认</option><option value="auto">AutoOrder 提示</option></select></label>
+      <label class="wide">属性条件<input id="where" maxlength="512" placeholder="留空可全表扫描"></label>
+      <label class="wide">空间范围（图层坐标，可选）<input id="bbox" placeholder="xmin, ymin, xmax, ymax"></label>
+      <button id="run" class="primary">运行测试</button>
+    </form>
+    <div id="result"></div>
+  </div>
+  <div id="files" class="panel" hidden>
+    <h3>系统表检查</h3><div id="system"></div>
+    <h3>物理文件 · 按文件前缀排列</h3><div id="physical"></div>
+  </div>
+  <div id="diagnosis" class="panel" hidden></div>
+  <div id="history" class="panel" hidden>
+    <div class="tools"><b>本次会话与导入的报告</b><button id="importBtn">导入 JSON</button>
+      <input type="file" id="import" hidden accept=".json" multiple></div>
+    <p>先选基准，再选对照。仅比较同路径、同查询与相同运行环境的结果。</p>
+    <div id="compare"></div><div id="reports"></div>
+  </div>
+  </div>
   <div class="console">
     <div class="bar"><button id="logTab">运行日志</button><button id="envTab">环境信息</button><button class="right" id="clear">清空</button></div>
     <pre id="logs" role="log"></pre><pre id="env" hidden></pre>
