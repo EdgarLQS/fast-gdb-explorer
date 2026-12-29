@@ -48,6 +48,8 @@ file(READ web/style.css STYLE)
 file(READ web/app.js SCRIPT)
 configure_file(web/index.html.in page.html @ONLY)
 file(READ "${CMAKE_CURRENT_BINARY_DIR}/page.html" PAGE)
+# Split literals at line boundaries for MSVC's 16 KiB token limit.
+string(REPLACE "\n" "\n)explorer\"\nR\"explorer(" PAGE "${PAGE}")
 configure_file(cmake/page.hpp.in generated/page.hpp @ONLY)
 if(EXPLORER_BUILD_GUI)
     include(FetchContent)

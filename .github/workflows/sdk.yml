@@ -43,7 +43,6 @@ jobs:
           else
             tar xzf package -C sdk
             prefix="$CONDA_PREFIX"
-            export DYLD_LIBRARY_PATH="$prefix/lib"
           fi
           cmake --preset ${{ matrix.preset }} -DEXPLORER_WITH_FAST_GDB=ON -DEXPLORER_WITH_GDAL=ON \
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/$(echo sdk/*);$prefix" \
