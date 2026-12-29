@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>fast-gdb Explorer</title>
+<style>@STYLE@</style>
+</head>
+<body>
+<header>
+  <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#087865"/><path d="M6 12 16 7 26 12 16 17Z" fill="white"/><path d="m6 16 10 5 10-5m-20 4 10 5 10-5" stroke="#96f8d5" stroke-width="2" fill="none"/></svg>
+  <strong>fast-gdb <span>Explorer</span></strong>
+  <small id="version"></small>
+  <button id="theme" class="right">切换主题</button>
+  <button id="about">关于</button>
+</header>
+<div class="workspace">
+<aside>
+  <div class="bar">数据库</div>
+  <div class="tree"><svg viewBox="0 0 24 24"><path d="M2 6h8l2 3h10v11H2Z"/></svg>未打开数据库</div>
+  <div class="engines">
+    <b>构建选项</b>
+    <p>fast-gdb <span id="fastGdb"></span></p>
+    <p>GDAL <span id="gdal"></span></p>
+  </div>
+</aside>
+<main>
+  <nav><b>概览</b><button disabled>数据预览</button><button disabled>性能测试</button><button disabled>文件结构</button><button disabled>查询诊断</button></nav>
+  <section>
+    <svg class="art" viewBox="0 0 208 116" aria-hidden="true">
+      <defs><pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="4" cy="3" r="1" fill="currentColor" opacity=".35"/></pattern></defs>
+      <rect width="208" height="116" fill="url(#dots)"/>
+      <g stroke="#148874" stroke-width="1.5" stroke-linejoin="round">
+        <path fill="#8ad5bf" d="m43 75 61-29 61 29-61 30z"/>
+        <path fill="#cbf1e7" d="m43 59 61-29 61 29-61 30z"/>
+        <path fill="#f1fcf8" d="m43 43 61-29 61 29-61 30z"/>
+        <path fill="#46b699" d="m43 43 35-17 24 12-35 17z"/>
+        <path fill="#96dcca" d="m107 59 35-27 23 11-61 30-9-5z"/>
+        <path fill="none" d="m67 55 36-17 39-6m-39 6 17 11m-27 18-12-6 11-11 14 5z"/>
+        <circle cx="133" cy="58" r="19" fill="#e3fff8" fill-opacity=".8" stroke="#145a53" stroke-width="4"/>
+        <path d="m147 72 18 18" stroke="#145a53" stroke-width="7" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <h1>FileGDB 探查工作台</h1>
+    <p>当前版本可检查桌面运行环境，图层读取将在 E02 接入。</p>
+    <div class="actions"><button disabled>打开 .gdb 文件夹</button><button id="check">检查运行环境</button></div>
+  </section>
+  <div class="console">
+    <div class="bar"><button id="logTab">运行日志</button><button id="envTab">环境信息</button><button class="right" id="clear">清空</button></div>
+    <pre id="logs" role="log"></pre><pre id="env" hidden></pre>
+  </div>
+</main>
+</div>
+<footer><i></i><span id="status">正在连接</span><span class="right" id="platform"></span><span>只读</span></footer>
+<dialog><h2>fast-gdb Explorer</h2><p>FileGDB 数据探查与性能对比工具</p><p id="detail"></p><form method="dialog"><button>关闭</button></form></dialog>
+<script>@SCRIPT@</script>
+</body>
+</html>

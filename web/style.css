@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light;
+  --bg:#fff; --pane:#f6f8fa; --ink:#1e303b; --muted:#586b79;
+  --line:#dce3e8; --accent:#077461; --hover:#e6f4ef; --off:#87939c;
+}
+:root.dark {
+  color-scheme:dark;
+  --bg:#182129; --pane:#131b22; --ink:#ebf3f8; --muted:#a6b7c4;
+  --line:#303f49; --accent:#6de0c0; --hover:#243f3d; --off:#80929e;
+}
+* {box-sizing:border-box}
+body {background:var(--bg);color:var(--ink);margin:0;font:13px/1.6 system-ui,"Microsoft YaHei",sans-serif;
+      display:grid;grid-template-rows:56px 1fr 29px;height:100vh}
+header,footer,nav,.bar,.tree,.actions {display:flex;align-items:center;gap:16px}
+header,nav,.bar {border-bottom:1px solid var(--line);padding:0 18px}
+header {gap:10px}
+.logo {width:32px}
+strong {font-size:17px;letter-spacing:-.4px}
+strong span {font-weight:450}
+small {color:var(--muted);font:12px monospace}
+button {background:none;border:0;font:inherit;color:var(--muted);cursor:pointer;padding:5px 9px;border-radius:5px}
+button:disabled {color:var(--off);cursor:not-allowed}
+button:enabled:hover {background:var(--hover);color:var(--accent)}
+.right {margin-left:auto}
+.workspace {display:grid;grid-template-columns:clamp(196px,21vw,280px) 1fr;min-height:0}
+aside {display:flex;flex-direction:column;background:var(--pane);border-right:1px solid var(--line)}
+.bar,nav {height:43px;font-weight:550;gap:10px}
+.tree {padding:20px;color:var(--muted);gap:9px}
+.tree svg {width:17px;stroke:currentColor;fill:none;stroke-width:1.6}
+.engines {margin-top:auto;border-top:1px solid var(--line);padding:16px 20px}
+.engines p {display:flex;justify-content:space-between;margin:9px 0 0;color:var(--muted)}
+main {min-height:0;display:grid;grid-template-rows:43px 1fr clamp(135px,23vh,240px)}
+nav b,.bar button[aria-pressed=true] {color:var(--accent);box-shadow:inset 0 -2px;height:100%;display:grid;place-items:center;padding:0 10px;border-radius:0}
+section {text-align:center;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:16px}
+.art {width:clamp(132px,24vh,210px);flex:none;color:var(--off)}
+h1 {font-size:23px;margin:12px 0 0}
+section p,dialog p {color:var(--muted);margin:6px 0 20px}
+.actions button,dialog button {border:1px solid var(--line);padding:7px 16px;background:var(--pane)}
+#check {color:white;background:#087865;border-color:#087865}
+#check:hover {background:#056553}
+.console {display:grid;grid-template-rows:43px 1fr;min-height:0;border-top:1px solid var(--line)}
+.console .bar {padding-left:10px}
+pre {font:12px/1.85 ui-monospace,Consolas,monospace;overflow:auto;margin:0;padding:10px 20px;color:var(--muted);white-space:pre-wrap}
+footer {background:var(--pane);border-top:1px solid var(--line);font-size:12px;color:var(--muted);padding:0 18px}
+i {background:var(--off);height:7px;width:7px;border-radius:50%;margin-right:-9px}
+.connected i {background:#16af89}
+dialog {border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:24px;border-radius:12px}
+dialog::backdrop {background:#10203055}
+dialog h2 {margin:0}
+@media(max-height:620px){.art {display:none}}

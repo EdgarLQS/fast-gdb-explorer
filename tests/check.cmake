@@ -1,0 +1,11 @@
+execute_process(COMMAND "${PROGRAM}" RESULT_VARIABLE code OUTPUT_VARIABLE report)
+if(NOT code STREQUAL "0")
+    message(FATAL_ERROR "Page check failed: ${code}")
+endif()
+foreach(key version build platform arch fastGdb gdal)
+    string(JSON value_${key} GET "${report}" ${key})
+endforeach()
+if(NOT value_version STREQUAL VERSION OR NOT value_platform OR NOT value_arch
+   OR NOT value_fastGdb STREQUAL FAST OR NOT value_gdal STREQUAL GDAL_ENABLED)
+    message(FATAL_ERROR "Unexpected environment: ${report}")
+endif()
