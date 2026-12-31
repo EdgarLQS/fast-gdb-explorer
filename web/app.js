@@ -1,78 +1,199 @@
 "use strict";
 const el = id => document.getElementById(id);
-function theme(dark) {
-  document.documentElement.classList.toggle("dark", dark);
-  el("theme").textContent = dark ? "浅色模式" : "深色模式";
-}
-theme(matchMedia("(prefers-color-scheme: dark)").matches);
-el("theme").onclick = () => theme(!document.documentElement.classList.contains("dark"));
-el("about").onclick = () => document.querySelector("dialog").showModal();
-
-function showEnvironment(active) {
-  el("env").hidden = !active;
-  el("logs").hidden = el("clear").hidden = active;
-  el("envTab").setAttribute("aria-pressed", String(active));
-  el("logTab").setAttribute("aria-pressed", String(!active));
-}
-el("logTab").onclick = () => showEnvironment(false);
-el("envTab").onclick = () => showEnvironment(true);
-el("clear").onclick = () => { el("logs").textContent = ""; };
-function log(message) {
-  const logs = el("logs");
-  logs.textContent += new Date().toLocaleTimeString() + "   " + message + "\n";
-  logs.scrollTop = logs.scrollHeight;
-}
-async function check() {
-  el("check").disabled = true;
-  try {
-    const info = await window.explorerEnvironment();
-    const enabled = info.fastGdb && typeof window.chooseGdb === "function";
-    el("open").disabled = el("choose").disabled = !enabled;
-    el("intro").textContent = enabled ? "打开本地 .gdb 文件夹，查看图层并测试查询。" : "当前构建未启用 fast-gdb SDK，仅可查看环境或导入报告。";
-    el("version").textContent = "v" + info.version;
-    el("platform").textContent = [info.platform, info.arch, info.build].join("  ·  ");
-    el("detail").textContent = el("version").textContent + "   " + el("platform").textContent;
-    for (const key of ["fastGdb", "gdal"]) {
-      el(key).textContent = info[key] ? "已启用" : "未启用";
-    }
-    el("env").textContent = JSON.stringify(info, null, 2);
-    document.body.classList.add("connected");
-    el("status").textContent = "已连接本机";
-    log("C++ 通信正常   " + el("platform").textContent);
-  } catch (error) {
-    document.body.classList.remove("connected");
-    el("status").textContent = "未连接桌面程序";
-    el("env").textContent = String(error);
-    for (const key of ["fastGdb", "gdal", "version", "platform", "detail"]) el(key).textContent = "—";
-    log("无法获取运行环境，请从桌面应用启动。");
-  } finally {
-    el("check").disabled = false;
-  }
-}
-el("check").onclick = () => { showEnvironment(false); check(); };
-showEnvironment(false);
-log("已加载本地界面资源");
-
-const tabs = [...document.querySelectorAll("[data-tab]")];
-const reports = [];
-let active, base, busy = false;
 const node = (tag, text) => {
   const item = document.createElement(tag);
   if (text !== undefined) item.textContent = text;
   return item;
 };
-function tab(id) {
-  for (const button of tabs) {
-    const selected = button.dataset.tab === id;
-    button.setAttribute("aria-current", String(selected));
-    el(button.dataset.tab).hidden = !selected;
+function button(label, title, click) {
+  const b = node("button", label);
+  b.title = title;
+  b.onclick = click;
+  return b;
+}
+const databases = new Map(), tabs = [], reports = [];
+let selected, recent = [], base, restoring = true, queue = Promise.resolve();
+function log(text) {
+  el("logs").textContent += new Date().toLocaleTimeString()+"  "+text+"\n";
+  el("logs").scrollTop = el("logs").scrollHeight;
+}
+function warn(e) {
+  el("notice").hidden = false;
+  el("notice").textContent = e.message || String(e);
+  log(el("notice").textContent);
+}
+function work(label, operation) {
+  queue = queue.then(async () => {
+    el("notice").hidden = true;
+    el("status").textContent = label;
+    try { await operation(); } catch(e) { warn(e); }
+    finally { el("status").textContent = "就绪"; }
+  });
+  return queue;
+}
+async function invoke(request) {
+  const result = await window.runExplorer(request);
+  if (result.error) throw new Error(result.error);
+  return result;
+}
+function theme(dark) {
+  document.documentElement.classList.toggle("dark", dark);
+  el("theme").textContent = dark ? "浅色模式" : "深色模式";
+}
+theme(matchMedia("(prefers-color-scheme:dark)").matches);
+el("theme").onclick = () => { theme(!document.documentElement.classList.contains("dark")); persist(); };
+el("about").onclick = () => el("info").showModal();
+el("logBtn").onclick = () => el("console").hidden = !el("console").hidden;
+el("clear").onclick = () => el("logs").textContent = "";
+function persist() {
+  if (restoring || !window.workspaceState) return;
+  const pinned = tabs.filter(t=>t.layer && t.pinned).map(t=>[t.db.path,t.layer.path]);
+  window.workspaceState({open:[...databases.keys()],recent,pinned,dark:document.documentElement.classList.contains("dark")})
+    .then(r=>{if(r?.error) warn(new Error(r.error));}).catch(warn);
+}
+function renderRecent() {
+  for (const id of ["recent","recentList"]) {
+    el(id).replaceChildren();
+    for (const path of recent.slice(0,id==="recent"?3:10)) {
+      el(id).append(button(path,path,()=>{
+        el("recentDialog").close();
+        work("打开数据库…",()=>openDb(path));
+      }));
+    }
   }
-  document.querySelector(".panels").scrollTop = 0;
+  el("recentBtn").disabled = !recent.length;
 }
-tabs.forEach(button => button.onclick = () => tab(button.dataset.tab));
-function enable(id, value) {
-  tabs.find(button => button.dataset.tab === id).disabled = !value;
+el("recentBtn").onclick = () => el("recentDialog").showModal();
+el("forget").onclick = () => {recent=[];renderRecent();persist();};
+function focusTab(t) {
+  selected=t;
+  el("overview").hidden=!!t;
+  el("location").textContent=t?.db ? t.db.path+(t.layer?.path || "") : "";
+  for (const item of tabs) {
+    item.view.hidden=item!==t;
+    item.label.setAttribute("aria-current",String(t===item));
+    item.label.classList.toggle("temp",!!item.layer && !item.pinned);
+  }
+  for (const db of databases.values()) {
+    db.container.querySelectorAll(".layer").forEach(b=>b.setAttribute("aria-current",
+      String(t?.db===db && b.title===t.layer?.path)));
+  }
+  t?.label.scrollIntoView({block:"nearest",inline:"nearest"});
 }
+function closeTab(t) {
+  const i=tabs.indexOf(t);
+  if (i<0) return;
+  tabs.splice(i,1);
+  t.label.remove();
+  if (t.view===el("bench")) t.view.hidden=true;
+  else t.view.remove();
+  if (selected===t) focusTab(tabs[Math.min(i,tabs.length-1)]);
+  persist();
+}
+function addTab(t,name) {
+  t.label=node("div");
+  const title=button(name,(t.db?.path || "")+(t.layer?.path || ""),()=>focusTab(t));
+  title.ondblclick=()=>{t.pinned=true;focusTab(t);persist();};
+  t.label.append(title,button("×","关闭标签",()=>closeTab(t)));
+  el("tabs").append(t.label);
+  if (!t.view) {
+    t.view=node("div"); t.view.className="panel";
+    el("views").append(t.view);
+  }
+  tabs.push(t);
+  focusTab(t);
+  persist();
+  return t;
+}
+function renderTree(db) {
+  const list=db.container.querySelector(".children");
+  const expanded=new Set([...list.querySelectorAll("details[open]")].map(x=>x.dataset.key));
+  list.replaceChildren();
+  const search=el("filter").value.trim().toLowerCase();
+  const groups=new Map([["",list]]);
+  for (const layer of db.layers) {
+    if (search && !(db.name+layer.path).toLowerCase().includes(search)) continue;
+    let key="", parent=list;
+    for (const name of layer.path.split("/").filter(Boolean).slice(0,-1)) {
+      key+="/"+name;
+      if (!groups.has(key)) {
+        const group=node("details");
+        group.dataset.key=key;
+        group.open=!!search || expanded.has(key);
+        group.append(node("summary",name));
+        groups.set(key,group);parent.append(group);
+      }
+      parent=groups.get(key);
+    }
+    const b=button(layer.name,layer.path,()=>work("读取表结构…",()=>openLayer(db,layer)));
+    b.className="layer";
+    b.ondblclick=()=>work("固定标签…",()=>openLayer(db,layer,true));
+    b.oncontextmenu=e=>{
+      e.preventDefault();
+      const menu=el("menu");
+      menu.hidden=false;
+      menu.style.left=Math.min(e.clientX,innerWidth-130)+"px";
+      menu.style.top=Math.min(e.clientY,innerHeight-50)+"px";
+      menu.firstElementChild.onclick=()=>benchmark(db,layer);
+    };
+    parent.append(b);
+  }
+  if (!list.childElementCount) list.append(node("p",search?"无匹配项":"没有可用表"));
+  if (search) db.container.open=true;
+}
+document.addEventListener("click",()=>el("menu").hidden=true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape") el("menu").hidden=true;});
+el("filter").oninput=()=>{databases.forEach(renderTree);focusTab(selected);};
+function forgetDb(db) {
+  for (const t of [...tabs]) if(t.db===db) closeTab(t);
+  db.container.remove();
+  databases.delete(db.path);
+  el("count").textContent=databases.size;
+  updateTargets();
+  persist();
+}
+async function openDb(path,refresh=false) {
+  if (!path) return;
+  if (path.error) throw new Error(path.error);
+  const old=databases.get(path);
+  if (old && !refresh) {
+    old.container.open=true;
+    old.container.scrollIntoView({block:"nearest"});
+    return;
+  }
+  const db=await invoke({path,action:"catalog"});
+  if (old) forgetDb(old);
+  db.path=path;
+  databases.set(path,db);
+  const root=db.container=node("details"), summary=node("summary");
+  root.open=true;
+  const name=node("b",db.name);
+  name.title=path;
+  summary.append(name,node("small",db.layers.length),
+    button("ⓘ","系统表与文件",()=>work("读取文件…",()=>files(db))),
+    button("↻","刷新并关闭此库标签",()=>work("刷新…",()=>openDb(path,true))),
+    button("×","关闭此库",()=>work("关闭…",()=>forgetDb(db))));
+  const list=node("div");list.className="children";
+  root.append(summary,list);
+  el("tree").append(root);
+  renderTree(db);
+  el("count").textContent=databases.size;
+  if (!restoring) recent=[path,...recent.filter(p=>p!==path)].slice(0,10);
+  renderRecent();updateTargets();persist();
+  log(path+" · "+db.layers.length+" 个图层和表");
+}
+el("open").onclick=el("choose").onclick=()=>work("打开数据库…",async()=>openDb(await window.chooseGdb()));
+window.openDropped=paths=>{
+  if (!paths.length) warn(new Error("无法识别路径，请使用「打开 GDB」"));
+  for(const path of paths) work("打开数据库…",()=>openDb(path));
+};
+document.addEventListener("dragover",e=>e.preventDefault());
+document.addEventListener("drop",e=>{
+  e.preventDefault();
+  if (window.chrome?.webview?.postMessageWithAdditionalObjects)
+    window.chrome.webview.postMessageWithAdditionalObjects("drop",Array.from(e.dataTransfer.files));
+  else window.openDropped([]);
+});
 function table(headers, rows) {
   const grid = node("div"), t = node("table"), head = t.createTHead().insertRow();
   grid.className = "grid";
@@ -91,96 +212,135 @@ function table(headers, rows) {
   grid.append(t);
   return grid;
 }
-async function work(label, fn) {
-  if (busy) return;
-  busy = true;
-  const status = el("status").textContent;
-  el("notice").hidden = true;
-  el("status").textContent = label;
-  el("run").disabled = true;
-  try { await fn(); }
-  catch (error) {
-    el("notice").hidden = false;
-    el("notice").textContent = error.message;
-    log(error.message);
-  } finally {
-    el("status").textContent = status;
-    el("run").disabled = busy = false;
+async function files(db,layer,onlyIndexes=false) {
+  if(!db.inventory) db.inventory=await invoke({action:"inventory",path:db.path});
+  const items=db.inventory.files.filter(f=>(!layer || f.table===layer.name) &&
+      (!onlyIndexes || /\.(spx|atx|gdbindexes)$/i.test(f.name))).sort((a,b)=>a.name.localeCompare(b.name));
+  const types={gdbtable:"记录与字段",gdbtablx:"记录偏移",gdbindexes:"索引定义",atx:"属性索引",spx:"空间索引"};
+  const grid=items.length ? table(["逻辑表","文件","用途","字节"],items.map(f=>
+    [f.table||"—",f.name,types[f.name.split(".").pop()],f.bytes.toLocaleString()])) :
+    node("p","未找到关联文件。逻辑表映射需要启用 GDAL。");
+  if(layer) return grid;
+  const found=tabs.find(t=>t.db===db&&!t.layer);
+  if(found) return focusTab(found);
+  const t=addTab({db},db.name);
+  t.view.append(node("h3","系统表检查"),table(["表名","行数","状态","说明"],db.inventory.system),
+    node("h3","物理文件"),grid);
+}
+async function openLayer(db,layer,pinned=false) {
+  const existing=tabs.find(t=>t.db===db && t.layer===layer);
+  if(existing) {
+    existing.pinned ||= pinned;
+    focusTab(existing);persist();return;
   }
-}
-async function invoke(req) {
-  const result = await window.runExplorer(req);
-  if (result.error) throw new Error(result.error);
-  return result;
-}
-function tree(layers) {
-  const root = el("tree"), groups = new Map([["", root]]);
-  root.replaceChildren();
-  root.classList.add("loaded");
-  for (const l of layers) {
-    let key = "", parent = root;
-    for (const component of l.path.split("/").filter(Boolean).slice(0,-1)) {
-      key += "/" + component;
-      if (!groups.has(key)) {
-        const folder = node("details");
-        folder.open = true;
-        folder.append(node("summary", component));
-        parent.append(folder);
-        groups.set(key, folder);
+  const data=await invoke({action:"schema",path:db.path,layer:layer.path});
+  const temp=tabs.find(t=>t.layer&&!t.pinned);
+  if(temp && !pinned) closeTab(temp);
+  const t=addTab({db,layer,pinned},layer.name);
+  const nav=node("div"), panes=[];
+  nav.className="subnav";
+  t.view.append(nav);
+  function pane(name,init) {
+    const content=node("div");
+    content.className="pane"; content.hidden=true;
+    let ready=false;
+    const b=button(name,name,()=>work("读取"+name+"…",async()=>{
+      if(!ready) { await init(content);ready=true; }
+      for(const [key,body] of panes) {
+        key.setAttribute("aria-current",String(key===b));body.hidden=key!==b;
       }
-      parent = groups.get(key);
+    }));
+    panes.push([b,content]);nav.append(b);t.view.append(content);
+  }
+  pane("表结构",view=>{
+    const srs=node("details");
+    srs.append(node("summary","空间参考 · WKT"),node("pre",data.srs||"无空间参考"));
+    view.append(node("p",db.name+"  /  "+layer.path.slice(1)+"  ·  "+data.fields.length+" 个字段"),
+      table(["字段名","类型","别名","可空","域"],data.fields.map(([n,k,a,opt,d])=>[n,k,a,opt?"是":"否",d])),srs);
+  });
+  pane("属性数据",view=>attributes(t,view,data));
+  pane("索引",async view=>view.append(await files(db,layer,true)));
+  pane("文件信息",async view=>view.append(await files(db,layer)));
+  nav.append(button("性能测试 ↗","测试当前图层",()=>benchmark(db,layer)));
+  panes[0][0].click();
+}
+async function attributes(t,view,schema) {
+  const tools=node("div"), holder=node("div"), find=node("input"), range=node("span");
+  tools.className="tools";
+  find.type="search";find.placeholder="搜索本页";
+  let offset=0, page;
+  const prev=button("上一页","上一页",()=>work("读取上一页…",()=>load(offset-100)));
+  const next=button("下一页","下一页",()=>work("读取下一页…",()=>load(offset+100)));
+  const copy=button("复制","复制当前可见行和列名",async()=>{
+    const text=[...holder.querySelectorAll("tr")].map(row=>[...row.cells].map(c=>c.textContent).join("\t")).join("\n");
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const tmp=node("textarea");tmp.value=text;view.append(tmp);tmp.select();
+      const ok=document.execCommand("copy");tmp.remove();
+      if(!ok) return warn(new Error("无法访问剪贴板，请选择表格内容复制"));
     }
-    const button = node("button", l.name);
-    button.title = l.path;
-    button.onclick = () => work("读取图层…", () => selectLayer(l, button));
-    parent.append(button);
+    copy.textContent="已复制";setTimeout(()=>copy.textContent="复制",1200);
+  });
+  tools.append(prev,range,next,find,copy);
+  function draw() {
+    const key=find.value.toLowerCase();
+    const visible=page.rows.filter(row=>!key || row.some(v=>String(v).toLowerCase().includes(key)));
+    holder.replaceChildren(table(["FID",...schema.fields.map(f=>f[0])],visible));
+    range.textContent=page.rows.length ? (offset+1)+"–"+(offset+page.rows.length) : "无记录";
+    prev.disabled=!offset;next.disabled=!page.more;
+  }
+  async function load(start) {
+    page=await invoke({action:"preview",path:t.db.path,layer:t.layer.path,offset:start});
+    offset=start;draw();
+  }
+  find.oninput=draw;
+  await load(0);
+  view.replaceChildren(tools,holder);
+}
+
+let targets=[], target;
+function updateTargets(db=target?.db,layer=target?.layer) {
+  targets=[...databases.values()].flatMap(d=>d.layers.map(l=>({db:d,layer:l})));
+  el("target").replaceChildren(...targets.map(({db,layer},i)=>new Option(db.path+" · "+layer.path,i)));
+  const index=targets.findIndex(t=>t.db===db && t.layer===layer);
+  el("target").selectedIndex=index;
+  if (index<0) {
+    target=null;el("query").hidden=true;
+    el("diagnosis").hidden=true;el("result").replaceChildren();
   }
 }
-el("open").onclick = el("choose").onclick = () => work("打开数据库…", async () => {
-  const path = await window.chooseGdb();
-  if (!path) return;
-  if (path.error) throw new Error(path.error);
-  active = null;
-  tab("overview");
-  for (const id of ["preview","bench","files","diagnosis"]) enable(id,false);
-  tree([]);
-  el("database").textContent = "数据库";
-  el("intro").textContent = "请选择可读取的 FileGDB 文件夹";
-  const db = await invoke({action:"catalog"});
-  el("database").textContent = db.name;
-  el("database").title = path;
-  tree(db.layers);
-  el("intro").textContent = db.name + " · " + db.layers.length + " 个图层和表 · fast-gdb " + db.sdk;
-  el("system").replaceChildren(table(["表名","行数","状态","说明"],db.system));
-  const types = {gdbtable:"记录与字段",gdbtablx:"记录偏移",gdbindexes:"索引定义",atx:"属性索引",spx:"空间索引"};
-  const files = db.files.sort((a,b) => a.name.localeCompare(b.name)).map(f =>
-    [f.table || "—", f.name, types[f.name.split(".").pop()], f.bytes.toLocaleString()]);
-  el("physical").replaceChildren(table(["逻辑表","文件","用途","字节"],files));
-  enable("files",true);
-  log(el("intro").textContent);
-});
-async function selectLayer(layer, button) {
-  const data = await invoke({action:"preview",layer:layer.path});
-  active = layer.path;
-  document.querySelectorAll("#tree button").forEach(b => b.setAttribute("aria-current",String(b===button)));
-  el("layerName").textContent = el("benchName").textContent = active;
-  el("rows").replaceChildren(table(["FID", ...data.fields.map(f=>f[0])],data.rows));
-  el("schema").replaceChildren(table(["字段","类型","别名","可空","域"],
-    data.fields.map(([n,t,a,opt,d])=>[n,t,a,opt?"是":"否",d])));
-  el("srs").textContent = data.srs || "无空间参考";
+async function setTarget(item) {
+  
+  target=item;
+  el("query").hidden=true;
+  el("diagnosis").hidden=true;
+  el("result").replaceChildren();
+  if(!item) {el("history").open=true;return;}
+  const {db,layer}=item;
+  const data=await invoke({action:"schema",path:db.path,layer:layer.path});
+  el("query").reset();
   el("field").replaceChildren(...data.fields.filter(f=>["Int32","Int64","Real","String"].includes(f[1]))
     .map(f=>new Option(f[0],f[0])));
-  el("where").value = el("bbox").value = "";
-  el("result").replaceChildren();
-  el("diagnosis").replaceChildren(node("h3",active+" · 预览查询"),
-    table(["指标","SDK 返回值"],[["预计路径",data.plan],["实际路径",data.actual],["返回记录",data.count],
-      ["物化字节",data.bytes],["准备缓存命中",data.cacheHit?"是":"否"],["几何类型代码",data.geometryType]]));
-  enable("preview",true);
-  enable("diagnosis",true);
-  enable("bench",!!el("field").options.length);
-  tab("preview");
-  log(active+" · 预览 "+data.count+" 条");
+  if(!el("field").options.length) throw new Error("此表没有可用于对比的字段");
+  el("query").hidden=false;
 }
+function benchmark(db,layer) {
+  return work("准备性能测试…",async()=>{
+    const existing=tabs.find(t=>t.view===el("bench"));
+    if(existing) focusTab(existing);
+    else addTab({view:el("bench")},"性能测试");
+    const choice=layer?targets.find(t=>t.db===db && t.layer===layer):target||targets[0];
+    if(!choice || target?.db!==choice.db || target?.layer!==choice.layer || el("query").hidden) {
+      el("target").selectedIndex=targets.indexOf(choice);
+      await setTarget(choice);
+    }
+  });
+}
+el("target").onchange=()=>{
+  const item=targets[el("target").selectedIndex];
+  work("读取表结构…",()=>setTarget(item));
+};
+el("benchBtn").onclick=()=>benchmark(selected?.db,selected?.layer);
 const ms = v => v.toFixed(4)+" ms";
 function showResult(r) {
   const engines = [["fast-gdb "+r.sdk,r.fast,r.count]];
@@ -204,7 +364,7 @@ el("query").onsubmit = event => {
   event.preventDefault();
   work("测试中…", async () => {
     el("result").replaceChildren();
-    const req={action:"benchmark",layer:active,where:el("where").value.trim(),field:el("field").value,
+    const req={action:"benchmark",path:target.db.path,layer:target.layer.path,where:el("where").value.trim(),field:el("field").value,
       repeats:Number(el("repeats").value),autoOrder:el("strategy").value==="auto"};
     if (el("bbox").value.trim()) {
       const coords=el("bbox").value.split(",");
@@ -212,13 +372,15 @@ el("query").onsubmit = event => {
         throw new Error("请输入四个以逗号分隔的坐标");
       req.bbox=coords.map(Number);
     }
+    el("diagnosis").hidden=true;
     const r=await invoke(req);
     r.time=new Date().toISOString();
     showResult(r);
-    el("diagnosis").replaceChildren(node("h3","最近一次测试 · "+active),node("pre",JSON.stringify(r,null,2)));
+    el("diagnosis").hidden=false;
+    el("raw").textContent=JSON.stringify(r,null,2);
     reports.unshift(r);
     historyList();
-    log(active+" · fast-gdb 中位数 "+ms(r.fast.median));
+    log(req.layer+" · fast-gdb 中位数 "+ms(r.fast.median));
   });
 };
 function saveButton(r) {
@@ -271,5 +433,33 @@ el("import").onchange=()=>work("导入报告…",async()=>{
   reports.unshift(...loaded);
   historyList();
 });
-tab("overview");
-check();
+
+async function start() {
+  renderRecent();
+  if (!window.explorerEnvironment) {
+    el("intro").textContent="请在桌面应用中打开数据库。";
+    return;
+  }
+  const info=await window.explorerEnvironment();
+  el("env").textContent=JSON.stringify(info,null,2);
+  if (!info.fastGdb || !window.chooseGdb) {
+    el("intro").textContent="此构建未包含 SDK，请使用一键启动脚本或完整便携包。";
+    return;
+  }
+  const state=await window.workspaceState();
+  if (state.error) warn(new Error(state.error));
+  if (typeof state.dark==="boolean") theme(state.dark);
+  recent=Array.isArray(state.recent)?state.recent:[];
+  renderRecent();
+  for(const path of state.open||[]) {
+    try { await openDb(path); } catch(e) { warn(e); }
+  }
+  for (const [path,key] of state.pinned||[]) {
+    const db=databases.get(path),layer=db?.layers.find(l=>l.path===key);
+    if(layer) try { await openLayer(db,layer,true); } catch(e) { warn(e); }
+  }
+  restoring=false;
+  el("open").disabled=el("choose").disabled=false;
+  log("已连接桌面程序 · "+info.platform+" "+info.arch);
+}
+work("恢复工作区…",start);
