@@ -11,12 +11,18 @@
 
 ## 从仓库一键启动
 
-| 平台 | 首次启动与增量更新 | 直接运行已有构建 |
+| 平台 | 日常启动 | 直接运行已有构建 |
 |---|---|---|
 | macOS arm64 | `./run.sh` | `./run.sh --run-only` |
 | Windows x64 | `.\run.bat` | `.\run.bat --run-only` |
 
-首次源码启动需要 Git 和系统编译工具。Mac 使用 Xcode Command Line Tools，Windows 使用 Visual Studio 2022 的 C++ 桌面开发组件。脚本下载并校验 micromamba 和 fast-gdb Unified 1.0.1，使用 conda-forge 在 build/bootstrap 内安装 GDAL 与 CMake。首次配置需联网，构建保存在 build/launch。只编译可加 `--build-only`。
+Mac 上 `./run.sh` 优先打开 `build/launch`，其次尝试 `build/macos-sdk`，两者都不可用时才构建。脚本会检查 Runner 能否加载依赖。若缺少 x265，会尝试本机 Homebrew 的 x265 库路径，仅对本次启动生效。
+
+- 更新源码后执行 `./run.sh --build` 增量构建并启动。默认启动不会自动更新旧程序。
+- `./run.sh --clean` 重置 CMake 配置并清理目标后重新构建、启动，保留依赖缓存和手动构建的目录。
+- `./run.sh --run-only` 找不到可用程序时直接报错，不会触发编译。
+
+首次源码构建需要 Git 和系统编译工具。Mac 使用 Xcode Command Line Tools，Windows 使用 Visual Studio 2022 的 C++ 桌面开发组件。脚本下载并校验 micromamba 和 fast-gdb Unified 1.0.1，使用 conda-forge 在 build/bootstrap 内安装 GDAL 与 CMake。首次配置需联网，构建保存在 build/launch。只编译可加 `--build-only`。
 
 ## 工作区
 

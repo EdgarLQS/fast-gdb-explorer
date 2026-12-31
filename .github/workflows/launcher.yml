@@ -20,3 +20,12 @@ jobs:
         run: run.bat --build-only
       - if: runner.os == 'macOS'
         run: ./run.sh --build-only
+      - name: Verify macOS fast path without opening a window
+        if: runner.os == 'macOS'
+        run: |
+          python3 tests/launcher.py
+          mkdir -p build/mock-bin
+          printf '#!/bin/bash\necho "selected $*"\n' > build/mock-bin/open
+          chmod +x build/mock-bin/open
+          export PATH="$PWD/build/mock-bin:$PATH"
+          test "$(./run.sh)" = "selected $PWD/build/launch/fast-gdb-explorer.app"
