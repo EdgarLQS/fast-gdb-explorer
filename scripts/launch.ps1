@@ -8,23 +8,22 @@ $sdk = "$cache\fast-gdb-1.0.1-unified-Windows-AMD64"
 $exe = "$PWD\build\launch\Release\fast-gdb-explorer.exe"
 function Get-VerifiedFile($Uri,$Path,$Hash) {
     if (!(Test-Path -LiteralPath $Path) -or (Get-FileHash -LiteralPath $Path).Hash -ne $Hash) {
-        curl.exe --retry 3 -fL $Uri -o $Path
+        Write-Host "Downloading $Uri"
+        curl.exe --connect-timeout 25 --max-time 180 --retry 2 -fL $Uri -o $Path
         if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $Path).Hash -ne $Hash) { throw "Download or checksum failed: $Uri" }
     }
 }
 if ($Mode -ne '--run-only') {
-    Get-Command git.exe,tar.exe,curl.exe | Out-Null
+    Get-Command git.exe,curl.exe | Out-Null
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (!(Test-Path $vswhere) -or !(& $vswhere -products '*' -version '[17,18)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)) {
         throw 'Install Visual Studio 2022 C++ Desktop tools or use the portable package.'
     }
     New-Item -ItemType Directory -Force -Path $cache | Out-Null
     if (!(Test-Path "$deps\.ready")) {
-        Get-VerifiedFile 'https://micro.mamba.pm/api/micromamba/win-64/2.3.3' "$cache\mamba.tar.bz2" 'df531329cb3dd59d93f569bb597c715cc8ac239144718b5c530ca325d5d2e42d'
-        tar.exe -xjf "$cache\mamba.tar.bz2" -C $cache Library/bin/micromamba.exe
-        if ($LASTEXITCODE) { throw 'micromamba extraction failed' }
-        $env:MAMBA_ROOT_PREFIX = "$cache\mamba"
-        & "$cache\Library\bin\micromamba.exe" create -y --no-rc -p $deps -c conda-forge 'libgdal-core=3.13.*' 'cmake=3.31.*'
+        Get-VerifiedFile 'https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-win-64.exe' "$cache\micromamba.exe" 'f8b4284bd4eb1134122eaf93b3ea6c7be567e596de5829e1a6f478e34e41974a'
+        Write-Host 'Installing GDAL and CMake'
+        & "$cache\micromamba.exe" create -y --no-rc -r "$cache\mamba" -p $deps -c conda-forge 'libgdal-core=3.13.*' 'cmake=3.31.*'
         if ($LASTEXITCODE) { throw 'GDAL setup failed' }
         New-Item -ItemType File -Path "$deps\.ready" | Out-Null
     }

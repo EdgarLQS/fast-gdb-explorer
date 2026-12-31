@@ -12,6 +12,7 @@ jobs:
       matrix:
         os: [windows-2022, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
       - if: runner.os == 'Windows'
