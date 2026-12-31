@@ -1,0 +1,21 @@
+name: One-command startup
+on:
+  push:
+    paths: [run.sh, run.bat, scripts/launch.ps1, .github/workflows/launcher.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: run.bat --build-only
+      - if: runner.os == 'macOS'
+        run: ./run.sh --build-only
