@@ -2,14 +2,31 @@
 
 面向 macOS 和 Windows 的只读 FileGDB 探查与性能对比桌面工具。独立于 [fast-gdb](https://github.com/EdgarLQS/fast-gdb) 构建，使用公开 SDK 安装包。
 
-## 0.4.0 开发版
+## 0.5.0 开发版 · 直接使用
 
-- 打开本地 .gdb 文件夹，按数据集查看图层和独立表，预览前 100 条记录、字段定义与空间参考。
-- 选择一个字段，按全表、属性、矩形范围或组合条件测试 fast-gdb 与官方 GDAL OpenFileGDB。
-- 查看预计路径、实际执行路径、系统表检查和物理文件。双引擎模式通过系统目录将表名关联到数据与索引文件。
-- 保存或导入 JSON 测试报告，比较不同 SDK 构建的中位耗时。
+从 [SDK integration](https://github.com/EdgarLQS/fast-gdb-explorer/actions/workflows/sdk.yml) 选择最近一次成功的构建。登录 GitHub 下载页面底部的 macos-sdk 或 windows-sdk 产物。解开外层和内层 ZIP，保留整个目录。
 
-## 从这里开始
+- **Apple Silicon Mac** 打开 fast-gdb-explorer.app。开发包使用临时签名，未经 Apple 公证。受系统策略限制时可从源码启动。
+- **Windows x64** 双击 fast-gdb-explorer.exe。需要 WebView2 Runtime。
+
+## 从仓库一键启动
+
+| 平台 | 首次启动与增量更新 | 直接运行已有构建 |
+|---|---|---|
+| macOS arm64 | `./run.sh` | `./run.sh --run-only` |
+| Windows x64 | `.\run.bat` | `.\run.bat --run-only` |
+
+首次源码启动需要 Git 和系统编译工具。Mac 使用 Xcode Command Line Tools，Windows 使用 Visual Studio 2022 的 C++ 桌面开发组件。脚本下载并校验 micromamba 和 fast-gdb Unified 1.0.1，使用 conda-forge 在 build/bootstrap 内安装 GDAL 与 CMake。首次配置需联网，构建保存在 build/launch。只编译可加 `--build-only`。
+
+## 工作区
+
+1. 点「打开 GDB」或拖入文件夹。左侧可搜索、折叠、刷新和单独关闭数据库。刷新时会关闭对应库的标签。
+2. 单击表预览结构，双击固定标签。打开其他表时仅替换未固定的预览。索引、文件信息和属性数据分别按需读取。
+3. 属性页每页 100 条，支持前后翻页、页内搜索、复制。切换固定标签保留本次会话中的页面和搜索状态。
+4. 右键图层或点「性能测试」，按需展开执行计划和历史对比。测试消费全部匹配行，结果不一致时不显示加速比。
+5. 重启恢复打开的库和固定表的结构。历史路径、固定标签和主题保存在用户目录的 workspace.json，不保存属性记录。需要清理时先关闭所有数据库，再在「最近打开」中清空记录。
+
+## 手动构建（可选）
 
 准备 Git、CMake 3.24+、C++17 编译器以及 [fast-gdb 1.0.1 Unified 发布包](https://github.com/EdgarLQS/fast-gdb/releases/tag/v1.0.1) 和匹配的 GDAL 开发环境。请将示例路径替换为含有 lib/cmake 的安装根目录。
 

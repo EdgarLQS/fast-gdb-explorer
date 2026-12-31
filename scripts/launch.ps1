@@ -33,7 +33,7 @@ if ($Mode -ne '--run-only') {
         Expand-Archive -LiteralPath "$cache\sdk.zip" -DestinationPath $cache -Force
         New-Item -ItemType File -Path "$sdk\.ready" | Out-Null
     }
-    & "$gdal\bin\cmake.exe" --preset windows-sdk -B build/launch "-DCMAKE_PREFIX_PATH=$sdk;$gdal" -DBUILD_TESTING=OFF
+    & "$gdal\bin\cmake.exe" --preset windows-sdk -B build/launch "-DCMAKE_PREFIX_PATH=$sdk;$gdal" -DBUILD_TESTING=OFF -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
     if ($LASTEXITCODE) { throw 'CMake configuration failed' }
     & "$gdal\bin\cmake.exe" --build build/launch --config Release --parallel 3
     if ($LASTEXITCODE) { throw 'Build failed' }

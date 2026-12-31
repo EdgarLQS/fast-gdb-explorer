@@ -33,6 +33,6 @@ if [[ ! -f "$sdk/.ready" ]]; then
   tar xzf "$cache/sdk.tar.gz" -C "$cache"
   touch "$sdk/.ready"
 fi
-"$deps/bin/cmake" --preset macos-sdk -B build/launch "-DCMAKE_PREFIX_PATH=$sdk;$deps" -DBUILD_TESTING=OFF
+"$deps/bin/cmake" --preset macos-sdk -B build/launch "-DCMAKE_PREFIX_PATH=$sdk;$deps" -DBUILD_TESTING=OFF -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
 "$deps/bin/cmake" --build build/launch --parallel 3
 if [[ ${1:-} != --build-only ]]; then open "$app"; fi
