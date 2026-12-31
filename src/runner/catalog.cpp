@@ -40,8 +40,13 @@ static void list(const fg::Group &group, Json &layers, int depth) {
 }
 
 Json catalog(const fg::Dataset &db, const fs::path &path) {
-    Json layers = Json::array(), files = Json::array(), tables = Json::array();
+    Json layers = Json::array();
     list(unwrap(db.root_group()), layers, 0);
+    return {{"name", path.filename().u8string()}, {"layers", layers}, {"sdk", SDK_VERSION}};
+}
+
+Json inventory(const fg::Dataset &db, const fs::path &path) {
+    Json files = Json::array(), tables = Json::array();
     const auto names = table_names(path);
     for (auto &f : fs::directory_iterator(path)) {
         if (f.is_symlink() || !f.is_regular_file())
@@ -61,11 +66,7 @@ Json catalog(const fg::Dataset &db, const fs::path &path) {
         for (auto &t : meta.value().system_table_audit.value)
             tables.push_back({t.table_name, t.row_count, t.status, t.diagnostic});
     }
-    return {{"name", path.filename().u8string()},
-            {"layers", layers},
-            {"files", files},
-            {"system", tables},
-            {"sdk", SDK_VERSION}};
+    return {{"files", files}, {"system", tables}};
 }
 
 static Json cell(const fg::Field &field) {
@@ -97,31 +98,42 @@ static Json cell(const fg::Field &field) {
         *field.value);
 }
 
-Json preview(const fg::Layer &layer, fg::Query query) {
+Json schema(const fg::Layer &layer) {
     const auto &s = layer.schema();
     static const char *types[] = {"Int32",  "Int64", "Real", "String",
                                   "Binary", "Date",  "Time", "DateTime"};
-    Json fields = Json::array(), rows = Json::array();
+    Json fields = Json::array();
     for (const auto &f : s.fields)
         fields.push_back({f.name, types[static_cast<int>(f.type)], f.alias, f.nullable,
                           f.domain_name.value_or("")});
-    query.limit = 100;
+    return {{"fields", fields}, {"srs", s.srs_wkt}, {"geometryType", s.geometry_type}};
+}
+
+Json preview(const fg::Layer &layer, fg::Query query, size_t size) {
+    if (!size || size > 100 || query.offset > UINT64_MAX - size - 1)
+        throw std::runtime_error("无效的分页参数");
+    Json rows = Json::array();
+    bool more = false;
+    query.limit = size + 1;
     auto plan = unwrap(layer.explain(query));
     auto cursor = unwrap(layer.open_cursor(query));
     while (auto feature = unwrap(cursor.next())) {
+        if (rows.size() == size) {
+            more = true;
+            break;
+        }
         Json row = Json::array({std::to_string(feature->fid)});
         for (auto &f : feature->fields)
             row.push_back(cell(f));
         rows.push_back(std::move(row));
     }
     const auto &r = cursor.query_report();
-    return {{"fields", fields},
-            {"rows", rows},
-            {"srs", s.srs_wkt},
-            {"geometryType", s.geometry_type},
+    return {{"rows", rows},
+            {"more", more},
+            {"offset", query.offset},
+            {"count", rows.size()},
             {"plan", plan.execution_path},
             {"actual", r.execution_path},
             {"bytes", r.materialized_bytes},
-            {"cacheHit", r.query_preparation_cache_hit},
-            {"count", r.feature_count}};
+            {"cacheHit", r.query_preparation_cache_hit}};
 }

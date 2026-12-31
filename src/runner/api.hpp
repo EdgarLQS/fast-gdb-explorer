@@ -14,5 +14,7 @@ template <class T> T unwrap(fg::Result<T> result) {
     return std::move(result).value();
 }
 Json catalog(const fg::Dataset &db, const fs::path &path);
-Json preview(const fg::Layer &layer, fg::Query query);
+Json inventory(const fg::Dataset &db, const fs::path &path);
+Json schema(const fg::Layer &layer);
+Json preview(const fg::Layer &layer, fg::Query query, size_t size);
 Json benchmark(const Json &request, const fg::Layer &layer, const fg::Query &query);

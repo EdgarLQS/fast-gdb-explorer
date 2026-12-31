@@ -14,8 +14,12 @@ Json execute(const Json &req) {
     const auto action = req.at("action").get<std::string>();
     if (action == "catalog")
         return catalog(db, path);
+    if (action == "inventory")
+        return inventory(db, path);
     const auto key = req.at("layer").get<std::string>();
     auto layer = unwrap(db.open_layer_by_path(key));
+    if (action == "schema")
+        return schema(layer);
     fg::Query query;
     query.include_geometry = false;
     query.attribute_filter = req.value("where", "");
@@ -25,8 +29,10 @@ Json execute(const Json &req) {
             throw std::runtime_error("范围应为 xmin,ymin,xmax,ymax");
         query.spatial_filter = fg::Envelope{b[0], b[1], b[2], b[3]};
     }
-    if (action == "preview")
-        return preview(layer, query);
+    if (action == "preview") {
+        query.offset = req.value("offset", uint64_t(0));
+        return preview(layer, query, req.value("size", size_t(100)));
+    }
     if (action == "benchmark")
         return benchmark(req, layer, query);
     throw std::runtime_error("Unknown action");

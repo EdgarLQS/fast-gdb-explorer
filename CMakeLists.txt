@@ -53,6 +53,7 @@ string(REPLACE "\n" "\n)explorer\"\nR\"explorer(" PAGE "${PAGE}")
 configure_file(cmake/page.hpp.in generated/page.hpp @ONLY)
 if(EXPLORER_BUILD_GUI)
     include(FetchContent)
+    set(WEBVIEW_MSWEBVIEW2_VERSION "1.0.2903.40" CACHE STRING "WebView2 SDK" FORCE)
     set(WEBVIEW_BUILD_SHARED_LIBRARY OFF)
     set(WEBVIEW_BUILD_STATIC_LIBRARY OFF)
     FetchContent_Declare(webview
@@ -70,6 +71,10 @@ if(EXPLORER_BUILD_GUI)
         target_link_libraries(fast-gdb-explorer PRIVATE explorer_process nfd::nfd nlohmann_json::nlohmann_json)
         add_dependencies(fast-gdb-explorer explorer-runner)
         if(APPLE)
+            enable_language(OBJCXX)
+            target_sources(fast-gdb-explorer PRIVATE src/app/drop.mm)
+            set_source_files_properties(src/app/drop.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+            target_link_libraries(fast-gdb-explorer PRIVATE "-framework AppKit")
             add_custom_target(bundle_runner ALL
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:explorer-runner>
                     $<TARGET_FILE_DIR:fast-gdb-explorer>
